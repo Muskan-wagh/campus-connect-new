@@ -210,12 +210,13 @@ export async function deleteClub(clubId: string) {
 
 // Club Membership Actions
 export async function requestToJoinClub(clubId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   // Check if already a member
@@ -227,7 +228,7 @@ export async function requestToJoinClub(clubId: string) {
     .single()
 
   if (existing) {
-    return { error: 'Already requested or joined this club' }
+    throw new Error('Already requested or joined this club')
   }
 
   const { error } = await supabase.from('club_members').insert({
@@ -238,21 +239,21 @@ export async function requestToJoinClub(clubId: string) {
   })
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/clubs')
   revalidatePath('/student')
-  return { success: true }
 }
 
 export async function approveMember(clubId: string, userId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   // Check if user is lead of this club
@@ -274,7 +275,7 @@ export async function approveMember(clubId: string, userId: string) {
     (memberCheck?.role === 'lead' || memberCheck?.role === 'admin')
 
   if (!isAuthorized) {
-    return { error: 'Not authorized' }
+    throw new Error('Not authorized')
   }
 
   const { error } = await supabase
@@ -284,20 +285,20 @@ export async function approveMember(clubId: string, userId: string) {
     .eq('user_id', userId)
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/lead')
-  return { success: true }
 }
 
 export async function rejectMember(clubId: string, userId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   // Check if user is lead of this club
@@ -319,7 +320,7 @@ export async function rejectMember(clubId: string, userId: string) {
     (memberCheck?.role === 'lead' || memberCheck?.role === 'admin')
 
   if (!isAuthorized) {
-    return { error: 'Not authorized' }
+    throw new Error('Not authorized')
   }
 
   const { error } = await supabase
@@ -329,20 +330,20 @@ export async function rejectMember(clubId: string, userId: string) {
     .eq('user_id', userId)
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/lead')
-  return { success: true }
 }
 
 export async function leaveClub(clubId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   const { error } = await supabase
@@ -352,12 +353,11 @@ export async function leaveClub(clubId: string) {
     .eq('user_id', user.id)
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/student')
   revalidatePath('/clubs')
-  return { success: true }
 }
 
 // Event Actions
@@ -498,12 +498,13 @@ export async function updateEvent(eventId: string, formData: FormData) {
 }
 
 export async function deleteEvent(eventId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   // Get event to check club
@@ -514,7 +515,7 @@ export async function deleteEvent(eventId: string) {
     .single()
 
   if (!event) {
-    return { error: 'Event not found' }
+    throw new Error('Event not found')
   }
 
   // Check authorization
@@ -536,7 +537,7 @@ export async function deleteEvent(eventId: string) {
     (memberCheck?.role === 'lead' || memberCheck?.role === 'admin')
 
   if (!isAuthorized) {
-    return { error: 'Not authorized' }
+    throw new Error('Not authorized')
   }
 
   const { error } = await supabase
@@ -545,22 +546,22 @@ export async function deleteEvent(eventId: string) {
     .eq('id', eventId)
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/events')
   revalidatePath('/lead')
-  return { success: true }
 }
 
 // Event Registration Actions
 export async function registerForEvent(eventId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   // Check if already registered
@@ -572,7 +573,7 @@ export async function registerForEvent(eventId: string) {
     .single()
 
   if (existing) {
-    return { error: 'Already registered for this event' }
+    throw new Error('Already registered for this event')
   }
 
   // Check event capacity
@@ -589,7 +590,7 @@ export async function registerForEvent(eventId: string) {
     .neq('status', 'cancelled')
 
   if (event?.max_attendees && count && count >= event.max_attendees) {
-    return { error: 'Event is full' }
+    throw new Error('Event is full')
   }
 
   const { error } = await supabase.from('event_registrations').insert({
@@ -599,21 +600,21 @@ export async function registerForEvent(eventId: string) {
   })
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/events')
   revalidatePath('/student')
-  return { success: true }
 }
 
 export async function cancelEventRegistration(eventId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   const { error } = await supabase
@@ -623,12 +624,11 @@ export async function cancelEventRegistration(eventId: string) {
     .eq('user_id', user.id)
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/events')
   revalidatePath('/student')
-  return { success: true }
 }
 
 // Profile Actions
