@@ -176,12 +176,13 @@ export async function updateClub(clubId: string, formData: FormData) {
 }
 
 export async function deleteClub(clubId: string) {
+  'use server'
   const supabase = await createActionClient()
   
   const { data: { user } } = await supabase.auth.getUser()
   
   if (!user) {
-    return { error: 'Not authenticated' }
+    throw new Error('Not authenticated')
   }
 
   const { data: profile } = await supabase
@@ -191,7 +192,7 @@ export async function deleteClub(clubId: string) {
     .single()
 
   if (profile?.role !== 'admin') {
-    return { error: 'Only admins can delete clubs' }
+    throw new Error('Only admins can delete clubs')
   }
 
   const { error } = await supabase
@@ -200,12 +201,11 @@ export async function deleteClub(clubId: string) {
     .eq('id', clubId)
 
   if (error) {
-    return { error: error.message }
+    throw new Error(error.message)
   }
 
   revalidatePath('/clubs')
   revalidatePath('/admin')
-  return { success: true }
 }
 
 // Club Membership Actions
