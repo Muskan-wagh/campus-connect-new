@@ -83,7 +83,7 @@ export default async function LeadDashboardPage() {
         event_registrations(count)
       `)
       .in('club_id', clubIds)
-      .eq('is_published', true)
+      .eq('is_admin_approved', true)
       .gte('start_date', new Date().toISOString())
       .order('start_date', { ascending: true })
     

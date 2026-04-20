@@ -48,7 +48,8 @@ export default async function ClubsPage({
       *,
       club_members(count)
     `)
-    .eq('is_active', true)
+    .eq('is_approved', true)
+    .eq('is_approved', true)
     .order('created_at', { ascending: false })
   
   // Apply category filter if provided

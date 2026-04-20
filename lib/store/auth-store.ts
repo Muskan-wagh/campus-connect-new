@@ -8,6 +8,13 @@ import { Tables } from '@/types/database'
 
 type Profile = Tables<'profiles'>
 
+interface SignUpData {
+  fullName: string
+  role?: 'student' | 'lead' | 'admin'
+  department?: string
+  yearOfStudy?: string
+}
+
 interface AuthState {
   user: User | null
   profile: Profile | null
@@ -16,7 +23,7 @@ interface AuthState {
   setUser: (user: User | null) => void
   setProfile: (profile: Profile | null) => void
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error: AuthError | null }>
+  signUp: (email: string, password: string, signUpData: SignUpData) => Promise<{ error: AuthError | null }>
   signOut: () => Promise<void>
   fetchProfile: () => Promise<void>
   refreshSession: () => Promise<void>
@@ -54,21 +61,24 @@ export const useAuthStore = create<AuthState>()(
         return { error }
       },
 
-      signUp: async (email, password, fullName) => {
+      signUp: async (email, password, signUpData) => {
         const supabase = createClient()
         const { error, data } = await supabase.auth.signUp({
           email,
           password,
           options: {
             data: {
-              full_name: fullName,
+              full_name: signUpData.fullName,
+              role: signUpData.role || 'student',
+              department: signUpData.department || '',
+              year_of_study: signUpData.yearOfStudy ? parseInt(signUpData.yearOfStudy) : null,
             },
           },
         })
 
         if (!error && data.user) {
-          // Profile will be created via database trigger
           set({ user: data.user, isAuthenticated: true })
+          await get().fetchProfile()
         }
 
         return { error }

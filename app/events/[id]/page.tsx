@@ -35,7 +35,7 @@ export default async function EventDetailPage({ params }: EventPageProps) {
     .eq('id', id)
     .single()
   
-  if (!event || !event.is_published) {
+  if (!event || !event.is_admin_approved) {
     notFound()
   }
   

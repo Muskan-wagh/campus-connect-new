@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { deleteClub } from '@/app/actions'
+import { deleteClub, verifyClub, verifyEvent } from '@/app/actions'
 import { 
   Users, 
   Calendar, 
@@ -58,6 +58,17 @@ export default async function AdminDashboardPage() {
     .select('*', { count: 'exact', head: true })
     .eq('status', 'pending')
 
+  // Get pending verification counts
+  const { count: pendingClubs } = await supabase
+    .from('clubs')
+    .select('*', { count: 'exact', head: true })
+    .eq('is_approved', false)
+
+  const { count: pendingEvents } = await supabase
+    .from('events')
+    .select('*', { count: 'exact', head: true })
+    .eq('is_admin_approved', false)
+
   // Get recent users
   const { data: recentUsers } = await supabase
     .from('profiles')
@@ -99,6 +110,8 @@ export default async function AdminDashboardPage() {
     clubs: clubsCount || 0,
     events: eventsCount || 0,
     pending: pendingApprovals || 0,
+    pendingClubs: pendingClubs || 0,
+    pendingEvents: pendingEvents || 0,
   }
 
   return (
@@ -168,7 +181,7 @@ export default async function AdminDashboardPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold">{stats.pending}</p>
-                  <p className="text-sm text-muted-foreground">Pending Approvals</p>
+                  <p className="text-sm text-muted-foreground">Pending Member Requests</p>
                 </div>
               </div>
             </CardContent>
@@ -178,6 +191,14 @@ export default async function AdminDashboardPage() {
         <Tabs defaultValue="overview" className="w-full">
           <TabsList className="mb-6">
             <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="pending">
+              Pending
+              {(stats.pendingClubs + stats.pendingEvents) > 0 && (
+                <span className="ml-1 bg-red-500 text-white rounded-full px-1.5 py-0.5 text-xs">
+                  {stats.pendingClubs + stats.pendingEvents}
+                </span>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="clubs">Clubs</TabsTrigger>
             <TabsTrigger value="events">Events</TabsTrigger>
@@ -290,6 +311,98 @@ export default async function AdminDashboardPage() {
             </Card>
           </TabsContent>
 
+          <TabsContent value="pending">
+            <div className="space-y-6">
+              {/* Pending Clubs */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Pending Club Approvals</CardTitle>
+                  <CardDescription>Clubs awaiting admin verification</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {stats.pendingClubs === 0 ? (
+                    <p className="text-muted-foreground text-center py-4">No pending club approvals</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {allClubs?.filter(c => !c.is_approved).map((club) => (
+                        <div key={club.id} className="flex items-center justify-between p-4 rounded-lg border">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <p className="font-medium">{club.name}</p>
+                              <Badge variant="outline">Pending</Badge>
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                              Created by {club.created_by?.full_name || 'Unknown'}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Created {formatDate(club.created_at)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <form action={verifyClub.bind(null, club.id, 'approved')}>
+                              <Button type="submit" size="sm" className="bg-green-600 hover:bg-green-700">
+                                Approve
+                              </Button>
+                            </form>
+                            <form action={verifyClub.bind(null, club.id, 'rejected')}>
+                              <Button type="submit" size="sm" variant="destructive">
+                                Reject
+                              </Button>
+                            </form>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Pending Events */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Pending Event Approvals</CardTitle>
+                  <CardDescription>Events awaiting admin verification</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {stats.pendingEvents === 0 ? (
+                    <p className="text-muted-foreground text-center py-4">No pending event approvals</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {recentEvents?.filter(e => !e.is_admin_approved).map((event) => (
+                        <div key={event.id} className="flex items-center justify-between p-4 rounded-lg border">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <p className="font-medium">{event.title}</p>
+                              <Badge variant="outline">Pending</Badge>
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                              {event.club?.name} • {formatDate(event.event_date)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {event.location || 'TBA'} • Created {formatDate(event.created_at)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <form action={verifyEvent.bind(null, event.id, 'approved')}>
+                              <Button type="submit" size="sm" className="bg-green-600 hover:bg-green-700">
+                                Approve
+                              </Button>
+                            </form>
+                            <form action={verifyEvent.bind(null, event.id, 'rejected')}>
+                              <Button type="submit" size="sm" variant="destructive">
+                                Reject
+                              </Button>
+                            </form>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
           <TabsContent value="users">
             <Card>
               <CardHeader>
@@ -344,8 +457,8 @@ export default async function AdminDashboardPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
                             <p className="font-medium">{club.name}</p>
-                            <Badge variant={club.is_active ? 'default' : 'secondary'}>
-                              {club.is_active ? 'Active' : 'Inactive'}
+                            <Badge variant={club.is_approved ? 'default' : 'outline'}>
+                              {club.is_approved ? 'Approved' : 'Pending'}
                             </Badge>
                           </div>
                           <p className="text-sm text-muted-foreground">
@@ -396,12 +509,12 @@ export default async function AdminDashboardPage() {
                             <p className="font-medium">{event.title}</p>
                             <Badge variant="secondary">{event.club?.name}</Badge>
                           </div>
-                          <Badge variant={event.is_published ? 'default' : 'outline'}>
-                            {event.is_published ? 'Published' : 'Draft'}
+                          <Badge variant={event.is_admin_approved ? 'default' : 'outline'}>
+                            {event.is_admin_approved ? 'Approved' : 'Pending'}
                           </Badge>
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          {formatDate(event.start_date)} • {event.location || 'TBA'}
+                          {formatDate(event.event_date)} • {event.location || 'TBA'}
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {event.event_registrations?.[0]?.count || 0} registered

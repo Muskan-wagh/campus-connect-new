@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS clubs (
     created_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    is_active BOOLEAN DEFAULT true
+    is_active BOOLEAN DEFAULT true,
+    verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'approved', 'rejected'))
 );
 
 CREATE TRIGGER update_clubs_updated_at BEFORE UPDATE ON clubs
@@ -83,7 +84,8 @@ CREATE TABLE IF NOT EXISTS events (
     created_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    is_published BOOLEAN DEFAULT false
+    is_published BOOLEAN DEFAULT false,
+    verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'approved', 'rejected'))
 );
 
 CREATE TRIGGER update_events_updated_at BEFORE UPDATE ON events
@@ -154,21 +156,39 @@ CREATE POLICY "Enable insert for authenticated users only" ON profiles
 -- CLUBS POLICIES
 -- ============================================
 
--- Everyone can view active clubs
+-- Everyone can view approved and active clubs
 CREATE POLICY "Clubs are viewable by everyone" ON clubs
-    FOR SELECT USING (is_active = true);
+    FOR SELECT USING (
+        verification_status = 'approved' AND is_active = true
+    );
 
--- Only admins and leads can create clubs
-CREATE POLICY "Admins and leads can create clubs" ON clubs
+-- Admins can view all clubs for verification
+CREATE POLICY "Admins can view all clubs" ON clubs
+    FOR SELECT USING (
+        EXISTS (
+            SELECT 1 FROM profiles 
+            WHERE id = auth.uid() 
+            AND role = 'admin'
+        )
+    );
+
+-- Club leads can view their own clubs regardless of verification status
+CREATE POLICY "Leads can view their own clubs" ON clubs
+    FOR SELECT USING (
+        created_by = auth.uid()
+    );
+
+-- Only leads can create clubs (admin approval required after)
+CREATE POLICY "Leads can create clubs" ON clubs
     FOR INSERT WITH CHECK (
         EXISTS (
             SELECT 1 FROM profiles 
             WHERE id = auth.uid() 
-            AND role IN ('admin', 'lead')
+            AND role = 'lead'
         )
     );
 
--- Only club creator or admin can update/delete
+-- Only club creator or admin can update/delete (excluding verification_status)
 CREATE POLICY "Club creator or admin can update clubs" ON clubs
     FOR UPDATE USING (
         auth.uid() = created_by OR
@@ -183,6 +203,16 @@ CREATE POLICY "Club creator or admin can update clubs" ON clubs
             AND user_id = auth.uid()
             AND role = 'lead'
             AND status = 'approved'
+        )
+    );
+
+-- Only admins can update verification_status
+CREATE POLICY "Admins can update club verification status" ON clubs
+    FOR UPDATE USING (
+        EXISTS (
+            SELECT 1 FROM profiles 
+            WHERE id = auth.uid() 
+            AND role = 'admin'
         )
     );
 
@@ -252,28 +282,41 @@ CREATE POLICY "Users can delete own membership" ON club_members
 -- EVENTS POLICIES
 -- ============================================
 
--- Everyone can view published events
+-- Everyone can view approved and published events
 CREATE POLICY "Published events are viewable by everyone" ON events
-    FOR SELECT USING (is_published = true);
+    FOR SELECT USING (
+        verification_status = 'approved' AND is_published = true
+    );
 
--- Club leads and admins can create events
-CREATE POLICY "Leads can create events" ON events
-    FOR INSERT WITH CHECK (
+-- Admins can view all events for verification
+CREATE POLICY "Admins can view all events" ON events
+    FOR SELECT USING (
         EXISTS (
             SELECT 1 FROM profiles 
             WHERE id = auth.uid() 
             AND role = 'admin'
-        ) OR
+        )
+    );
+
+-- Club leads can view their own events regardless of verification status
+CREATE POLICY "Leads can view their own events" ON events
+    FOR SELECT USING (
+        created_by = auth.uid()
+    );
+
+-- Club leads can create events (admin approval required after)
+CREATE POLICY "Leads can create events" ON events
+    FOR INSERT WITH CHECK (
         EXISTS (
             SELECT 1 FROM club_members cm
             WHERE cm.club_id = events.club_id
             AND cm.user_id = auth.uid()
-            AND cm.role IN ('lead', 'admin')
+            AND cm.role = 'lead'
             AND cm.status = 'approved'
         )
     );
 
--- Event creator or club lead can update events
+-- Event creator or club lead can update events (excluding verification_status)
 CREATE POLICY "Leads can update events" ON events
     FOR UPDATE USING (
         auth.uid() = created_by OR
@@ -288,6 +331,16 @@ CREATE POLICY "Leads can update events" ON events
             AND cm.user_id = auth.uid()
             AND cm.role IN ('lead', 'admin')
             AND cm.status = 'approved'
+        )
+    );
+
+-- Only admins can update verification_status
+CREATE POLICY "Admins can update event verification status" ON events
+    FOR UPDATE USING (
+        EXISTS (
+            SELECT 1 FROM profiles 
+            WHERE id = auth.uid() 
+            AND role = 'admin'
         )
     );
 
@@ -378,12 +431,14 @@ CREATE POLICY "Leads can create announcements" ON announcements
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
-    INSERT INTO public.profiles (id, email, full_name, role)
+    INSERT INTO public.profiles (id, email, full_name, role, department, year_of_study)
     VALUES (
         NEW.id,
         NEW.email,
         NEW.raw_user_meta_data->>'full_name',
-        COALESCE(NEW.raw_user_meta_data->>'role', 'student')
+        COALESCE(NEW.raw_user_meta_data->>'role', 'student'),
+        NULLIF(NEW.raw_user_meta_data->>'department', '')::text,
+        (NEW.raw_user_meta_data->>'year_of_study')::integer
     );
     RETURN NEW;
 END;
@@ -401,6 +456,8 @@ CREATE TRIGGER on_auth_user_created
 
 CREATE INDEX idx_clubs_category ON clubs(category);
 CREATE INDEX idx_clubs_is_active ON clubs(is_active);
+CREATE INDEX idx_clubs_verification_status ON clubs(verification_status);
+CREATE INDEX idx_events_verification_status ON events(verification_status);
 CREATE INDEX idx_club_members_club_id ON club_members(club_id);
 CREATE INDEX idx_club_members_user_id ON club_members(user_id);
 CREATE INDEX idx_club_members_status ON club_members(status);

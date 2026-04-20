@@ -80,7 +80,7 @@ export default async function ClubDetailPage({ params }: ClubPageProps) {
     .from('events')
     .select('*')
     .eq('club_id', id)
-    .eq('is_published', true)
+    .eq('is_admin_approved', true)
     .gte('start_date', new Date().toISOString())
     .order('start_date', { ascending: true })
     .limit(5)

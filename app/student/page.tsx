@@ -51,7 +51,7 @@ export default async function StudentDashboardPage() {
         event_registrations!inner(status)
       `)
       .in('club_id', clubIds)
-      .eq('is_published', true)
+      .eq('is_admin_approved', true)
       .gte('start_date', new Date().toISOString())
       .order('start_date', { ascending: true })
       .limit(5)

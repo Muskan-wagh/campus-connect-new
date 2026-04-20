@@ -61,6 +61,20 @@ export async function signOut() {
   redirect('/login')
 }
 
+export async function resetPassword(email: string) {
+  const supabase = await createActionClient()
+  
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/login`,
+  })
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  return { success: true }
+}
+
 // Club Actions
 export async function createClub(formData: FormData) {
   const supabase = await createActionClient()
@@ -71,15 +85,14 @@ export async function createClub(formData: FormData) {
     return { error: 'Not authenticated' }
   }
 
-  // Check if user is lead or admin
   const { data: profile } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .single()
 
-  if (!profile || (profile.role !== 'lead' && profile.role !== 'admin')) {
-    return { error: 'Not authorized' }
+  if (!profile || profile.role !== 'lead') {
+    return { error: 'Only leads can create clubs' }
   }
 
   const name = formData.get('name') as string
@@ -92,10 +105,8 @@ export async function createClub(formData: FormData) {
     .insert({
       name,
       description,
-      category,
-      image_url: imageUrl,
-      created_by: user.id,
-      is_active: true,
+      cover_image: imageUrl || null,
+      is_approved: false,
     })
     .select()
     .single()
@@ -104,7 +115,6 @@ export async function createClub(formData: FormData) {
     return { error: error.message }
   }
 
-  // Add creator as lead of the club
   await supabase.from('club_members').insert({
     club_id: club.id,
     user_id: user.id,
@@ -114,7 +124,8 @@ export async function createClub(formData: FormData) {
 
   revalidatePath('/clubs')
   revalidatePath('/lead')
-  redirect('/lead')
+  revalidatePath('/admin')
+  return { success: true, message: 'Club submitted for admin approval' }
 }
 
 export async function updateClub(clubId: string, formData: FormData) {
@@ -126,7 +137,6 @@ export async function updateClub(clubId: string, formData: FormData) {
     return { error: 'Not authenticated' }
   }
 
-  // Check if user is lead of this club or admin
   const { data: memberCheck } = await supabase
     .from('club_members')
     .select('role')
@@ -160,7 +170,7 @@ export async function updateClub(clubId: string, formData: FormData) {
       name,
       description,
       category,
-      image_url: imageUrl,
+      image_url: imageUrl || null,
       is_active: isActive,
       updated_at: new Date().toISOString(),
     })
@@ -171,6 +181,7 @@ export async function updateClub(clubId: string, formData: FormData) {
   }
 
   revalidatePath('/clubs')
+  revalidatePath(`/clubs/${clubId}`)
   revalidatePath('/lead')
   return { success: true }
 }
@@ -219,7 +230,6 @@ export async function requestToJoinClub(clubId: string) {
     throw new Error('Not authenticated')
   }
 
-  // Check if already a member
   const { data: existing } = await supabase
     .from('club_members')
     .select('*')
@@ -256,7 +266,6 @@ export async function approveMember(clubId: string, userId: string) {
     throw new Error('Not authenticated')
   }
 
-  // Check if user is lead of this club
   const { data: memberCheck } = await supabase
     .from('club_members')
     .select('role')
@@ -289,6 +298,7 @@ export async function approveMember(clubId: string, userId: string) {
   }
 
   revalidatePath('/lead')
+  revalidatePath(`/clubs/${clubId}`)
 }
 
 export async function rejectMember(clubId: string, userId: string) {
@@ -301,7 +311,6 @@ export async function rejectMember(clubId: string, userId: string) {
     throw new Error('Not authenticated')
   }
 
-  // Check if user is lead of this club
   const { data: memberCheck } = await supabase
     .from('club_members')
     .select('role')
@@ -334,6 +343,7 @@ export async function rejectMember(clubId: string, userId: string) {
   }
 
   revalidatePath('/lead')
+  revalidatePath(`/clubs/${clubId}`)
 }
 
 export async function leaveClub(clubId: string) {
@@ -370,7 +380,6 @@ export async function createEvent(clubId: string, formData: FormData) {
     return { error: 'Not authenticated' }
   }
 
-  // Check if user is lead of this club
   const { data: memberCheck } = await supabase
     .from('club_members')
     .select('role')
@@ -405,12 +414,9 @@ export async function createEvent(clubId: string, formData: FormData) {
     title,
     description,
     location,
-    start_date: startDate,
-    end_date: endDate || null,
-    max_attendees: maxAttendees ? parseInt(maxAttendees) : null,
-    image_url: imageUrl,
-    created_by: user.id,
-    is_published: true,
+    event_date: startDate,
+    is_admin_approved: false,
+    status: 'pending',
   })
 
   if (error) {
@@ -431,7 +437,6 @@ export async function updateEvent(eventId: string, formData: FormData) {
     return { error: 'Not authenticated' }
   }
 
-  // Get event to check club
   const { data: event } = await supabase
     .from('events')
     .select('club_id')
@@ -442,7 +447,6 @@ export async function updateEvent(eventId: string, formData: FormData) {
     return { error: 'Event not found' }
   }
 
-  // Check authorization
   const { data: memberCheck } = await supabase
     .from('club_members')
     .select('role')
@@ -482,7 +486,7 @@ export async function updateEvent(eventId: string, formData: FormData) {
       start_date: startDate,
       end_date: endDate || null,
       max_attendees: maxAttendees ? parseInt(maxAttendees) : null,
-      image_url: imageUrl,
+      image_url: imageUrl || null,
       is_published: isPublished,
       updated_at: new Date().toISOString(),
     })
@@ -493,6 +497,7 @@ export async function updateEvent(eventId: string, formData: FormData) {
   }
 
   revalidatePath('/events')
+  revalidatePath(`/events/${eventId}`)
   revalidatePath('/lead')
   return { success: true }
 }
@@ -507,7 +512,6 @@ export async function deleteEvent(eventId: string) {
     throw new Error('Not authenticated')
   }
 
-  // Get event to check club
   const { data: event } = await supabase
     .from('events')
     .select('club_id')
@@ -518,7 +522,6 @@ export async function deleteEvent(eventId: string) {
     throw new Error('Event not found')
   }
 
-  // Check authorization
   const { data: memberCheck } = await supabase
     .from('club_members')
     .select('role')
@@ -551,6 +554,80 @@ export async function deleteEvent(eventId: string) {
 
   revalidatePath('/events')
   revalidatePath('/lead')
+  revalidatePath('/admin')
+}
+
+export async function verifyClub(clubId: string, status: 'approved' | 'rejected') {
+  const supabase = await createActionClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    return { error: 'Not authenticated' }
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.role !== 'admin') {
+    return { error: 'Only admins can verify clubs' }
+  }
+
+  const approved = status === 'approved'
+  const { error } = await supabase
+    .from('clubs')
+    .update({ is_approved: approved })
+    .eq('id', clubId)
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/clubs')
+  revalidatePath(`/clubs/${clubId}`)
+  return { success: true }
+}
+
+export async function verifyEvent(eventId: string, status: 'approved' | 'rejected') {
+  const supabase = await createActionClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    return { error: 'Not authenticated' }
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.role !== 'admin') {
+    return { error: 'Only admins can verify events' }
+  }
+
+  const approved = status === 'approved'
+  const { error } = await supabase
+    .from('events')
+    .update({ 
+      is_admin_approved: approved,
+      status: approved ? 'approved' : 'rejected'
+    })
+    .eq('id', eventId)
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/events')
+  revalidatePath(`/events/${eventId}`)
+  return { success: true }
 }
 
 // Event Registration Actions
@@ -564,7 +641,6 @@ export async function registerForEvent(eventId: string) {
     throw new Error('Not authenticated')
   }
 
-  // Check if already registered
   const { data: existing } = await supabase
     .from('event_registrations')
     .select('*')
@@ -576,7 +652,6 @@ export async function registerForEvent(eventId: string) {
     throw new Error('Already registered for this event')
   }
 
-  // Check event capacity
   const { data: event } = await supabase
     .from('events')
     .select('max_attendees')
@@ -651,10 +726,10 @@ export async function updateProfile(formData: FormData) {
     .from('profiles')
     .update({
       full_name: fullName,
-      bio,
-      department,
+      bio: bio || null,
+      department: department || null,
       year_of_study: yearOfStudy ? parseInt(yearOfStudy) : null,
-      avatar_url: avatarUrl,
+      avatar_url: avatarUrl || null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', user.id)
@@ -664,5 +739,139 @@ export async function updateProfile(formData: FormData) {
   }
 
   revalidatePath('/profile')
+  return { success: true }
+}
+
+// Announcement Actions
+export async function createAnnouncement(formData: FormData) {
+  const supabase = await createActionClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    return { error: 'Not authenticated' }
+  }
+
+  const title = formData.get('title') as string
+  const content = formData.get('content') as string
+  const clubId = formData.get('clubId') as string
+  const isGlobal = formData.get('isGlobal') === 'true'
+
+  const { error } = await supabase.from('announcements').insert({
+    title,
+    content,
+    club_id: isGlobal ? null : clubId,
+    is_global: isGlobal,
+    created_by: user.id,
+  })
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/student')
+  revalidatePath('/lead')
+  revalidatePath(`/clubs/${clubId}`)
+  return { success: true }
+}
+
+// Admin Actions
+export async function updateUserRole(userId: string, role: 'student' | 'lead' | 'admin') {
+  const supabase = await createActionClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    return { error: 'Not authenticated' }
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.role !== 'admin') {
+    return { error: 'Not authorized' }
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ role, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/users')
+  return { success: true }
+}
+
+export async function toggleEventPublished(eventId: string, isPublished: boolean) {
+  const supabase = await createActionClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    return { error: 'Not authenticated' }
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.role !== 'admin') {
+    return { error: 'Not authorized' }
+  }
+
+  const { error } = await supabase
+    .from('events')
+    .update({ is_published: isPublished, updated_at: new Date().toISOString() })
+    .eq('id', eventId)
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/events')
+  revalidatePath(`/events/${eventId}`)
+  return { success: true }
+}
+
+export async function markAttendance(eventId: string, userId: string) {
+  const supabase = await createActionClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    return { error: 'Not authenticated' }
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.role !== 'admin' && profile?.role !== 'lead') {
+    return { error: 'Not authorized' }
+  }
+
+  const { error } = await supabase
+    .from('event_registrations')
+    .update({ status: 'attended', updated_at: new Date().toISOString() })
+    .eq('event_id', eventId)
+    .eq('user_id', userId)
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath(`/events/${eventId}`)
   return { success: true }
 }

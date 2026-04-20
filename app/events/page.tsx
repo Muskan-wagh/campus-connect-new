@@ -65,7 +65,8 @@ export default async function EventsPage({
       club:clubs(name),
       event_registrations(count)
     `)
-    .eq('is_published', true)
+    .eq('is_admin_approved', true)
+    .eq('is_admin_approved', true)
     .gte('start_date', new Date().toISOString())
     .order('start_date', { ascending: true })
   

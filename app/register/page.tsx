@@ -66,12 +66,16 @@ export default function RegisterPage() {
     setIsLoading(true)
 
     try {
-      const { error } = await signUp(formData.email, formData.password, formData.fullName)
+      const { error } = await signUp(formData.email, formData.password, {
+        fullName: formData.fullName,
+        role: formData.role as 'student' | 'lead' | 'admin',
+        department: formData.department,
+        yearOfStudy: formData.yearOfStudy,
+      })
       
       if (error) {
         setError(error.message)
       } else {
-        // Redirect to dashboard or show success message
         router.push('/login?registered=true')
       }
     } catch (err) {

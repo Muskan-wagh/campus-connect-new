@@ -81,8 +81,7 @@ export default function HomePage() {
               </span>
             </h1>
             <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
-              A centralized platform for managing college clubs, events, and student activities. 
-              Built with role-based security for admins, club leads, and students.
+              A centralized platform for managing college clubs, events, and student activities.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link href="/register">
@@ -98,7 +97,7 @@ export default function HomePage() {
             </div>
           </div>
         </div>
-        
+
         {/* Decorative gradient blur */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] bg-gradient-to-r from-primary/20 to-primary/5 rounded-full blur-3xl -z-10" />
       </section>
@@ -136,7 +135,7 @@ export default function HomePage() {
               Everything you need to manage campus life
             </h2>
             <p className="text-muted-foreground">
-              A comprehensive platform designed for colleges to streamline club management 
+              A comprehensive platform designed for colleges to streamline club management
               and event coordination.
             </p>
           </div>
